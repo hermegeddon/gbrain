@@ -13,8 +13,12 @@ export const ollama: Recipe = {
   },
   touchpoints: {
     embedding: {
-      models: ['nomic-embed-text', 'mxbai-embed-large', 'all-minilm'],
+      models: ['nomic-embed-text', 'mxbai-embed-large', 'all-minilm', 'qwen3-embedding:4b'],
       default_dims: 768, // nomic-embed-text native dim
+      // Ollama's OpenAI-compatible endpoint accepts a `dimensions` field.
+      // qwen3-embedding:4b emits 2560d natively; declaring the value here lets
+      // operators initialize a matching schema with --embedding-dimensions 2560.
+      dims_options: [2560],
       cost_per_1m_tokens_usd: 0,
       price_last_verified: '2026-04-20',
       // Ollama's batch capacity depends on the locally loaded model + the
