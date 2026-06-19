@@ -36,6 +36,18 @@ describe('v0.42.20.0 — search-cache drained via the background-work registry',
   });
 });
 
+describe('PGLite HTTP sidecar — resolve IPC parity with stdio MCP', () => {
+  test('serve-http.ts starts the local resolve IPC server without blocking HTTP startup', () => {
+    const src = readFileSync('src/commands/serve-http.ts', 'utf8');
+    expect(src).toMatch(/resolveSocketPath\(config\.database_path\)/);
+    expect(src).toMatch(/startResolveIpcServer\(/);
+    expect(src).toMatch(/resolveEntitiesToPointers\(/);
+    expect(src).toMatch(/logDeliveredReflexPointers\(engine, block\.pointers\)/);
+    expect(src).toMatch(/cleanupStaleSocket\(resolveSocket\)/);
+    expect(src).toContain('failure to bind must never block the HTTP service');
+  });
+});
+
 describe('v0.36.1.x #1090 — admin embed two-tier resolution', () => {
   test('serve-http.ts uses ADMIN_ASSETS manifest when admin/dist is not next to cwd', () => {
     const src = readFileSync('src/commands/serve-http.ts', 'utf8');

@@ -38,6 +38,12 @@ import * as db from '../core/db.ts';
 import { sqlQueryForEngine, executeRawJsonb } from '../core/sql-query.ts';
 import { MinionQueue } from '../core/minions/queue.ts';
 import {
+  resolveSocketPath,
+  startResolveIpcServer,
+  cleanupStaleSocket,
+} from '../core/context/resolve-ipc.ts';
+import { resolveEntitiesToPointers, logDeliveredReflexPointers } from '../core/context/retrieval-reflex.ts';
+import {
   computeContentHash,
   validateIngestionEvent,
   type IngestionContentType,
@@ -470,6 +476,40 @@ export async function runServeHttp(engine: BrainEngine, options: ServeHttpOption
   // brains too. The narrow SqlQuery contract is scalar-binds-only; JSONB
   // writes use executeRawJsonb (see mcp_request_log INSERT sites below).
   const sql = sqlQueryForEngine(engine);
+
+  // Retrieval Reflex (#1981, D9=C): the HTTP MCP server also owns the PGLite
+  // connection for long-lived local deployments, so expose the same local
+  // resolve IPC socket as the stdio MCP server. Best-effort and local-only;
+  // failure to bind must never block the HTTP service.
+  let resolveServer: import('node:net').Server | null = null;
+  let resolveSocket: string | null = null;
+  try {
+    if (config.engine === 'pglite' && config.database_path) {
+      resolveSocket = resolveSocketPath(config.database_path);
+      const defaultSource = process.env.GBRAIN_SOURCE || 'default';
+      resolveServer = await startResolveIpcServer(
+        resolveSocket,
+        (req) =>
+          resolveEntitiesToPointers(
+            engine,
+            req.sourceId || defaultSource,
+            req.candidates ?? [],
+            {
+              priorContextText: req.priorContextText,
+              maxPointers: req.maxPointers,
+              suppression: req.suppression,
+            },
+          ),
+        (block) => logDeliveredReflexPointers(engine, block.pointers),
+      );
+      process.once('exit', () => {
+        try { resolveServer?.close(); } catch { /* noop */ }
+        if (resolveSocket) cleanupStaleSocket(resolveSocket);
+      });
+    }
+  } catch {
+    /* resolve IPC is best-effort; never block serve --http */
+  }
 
   // Initialize OAuth provider. F12 cleanup: DCR-disable now flips a
   // constructor option instead of monkey-patching `_clientsStore` after

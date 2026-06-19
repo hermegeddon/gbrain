@@ -128,6 +128,19 @@ describe('buildChecks — orchestrator against PGLite', () => {
     }
   });
 
+  test('PGLite doctor treats pgvector and JSONB integrity as engine-local checks', async () => {
+    const checks = await buildChecks(engine, []);
+    const byName = new Map(checks.map(c => [c.name, c]));
+
+    expect(byName.get('pgvector')).toMatchObject({
+      status: 'ok',
+      message: expect.stringContaining('PGLite'),
+    });
+    expect(byName.get('jsonb_integrity')).toMatchObject({
+      status: 'ok',
+    });
+  });
+
   test('snapshot: load-bearing check names always run against a fresh brain', async () => {
     // Behavior-preservation snapshot (D6 lock). Pinning a CURATED subset of
     // load-bearing checks rather than the full list so this test stays stable
